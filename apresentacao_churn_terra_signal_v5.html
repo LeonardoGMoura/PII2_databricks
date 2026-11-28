@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Análise de Churn - Terra Signal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+:root{
+  --ink:#0b1a20; --panel:#12252d; --panel2:#183039; --line:#26434e;
+  --fg:#f4f2ee; --mute:#9fb2b9;
+  --red:#FF3621; --red-d:#b8240f; --navy:#1B3139; --navy2:#2c4a6e;
+  --teal:#4a93a8; --bronze:#cd7f45; --silver:#c3ccd4; --gold:#f2c14e;
+  --ok:#3ecf8e; --warn:#f0a94b; --grey:#8d9ba3;
+  --acc:var(--red);
+  --f:"DM Sans","Segoe UI",Arial,sans-serif;
+  --m:"JetBrains Mono",Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--ink);color:var(--fg);font-family:var(--f);overflow:hidden;cursor:default}
+button{font:inherit;color:inherit;cursor:pointer}
+p{margin:0}
+.deck{position:fixed;inset:0;overflow:hidden;background:var(--ink)}
+.glow{position:absolute;inset:-20%;pointer-events:none;transition:background 1.2s;
+  background:radial-gradient(45% 40% at 75% 25%,color-mix(in srgb,var(--acc) 16%,transparent),transparent 70%),
+             radial-gradient(40% 40% at 10% 90%,color-mix(in srgb,var(--acc) 8%,transparent),transparent 70%)}
+.grid-bg{position:absolute;inset:0;pointer-events:none;opacity:.3;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:64px 64px;mask-image:radial-gradient(80% 70% at 50% 50%,#000 20%,transparent 80%);-webkit-mask-image:radial-gradient(80% 70% at 50% 50%,#000 20%,transparent 80%)}
+.stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform:translate(-50%,-50%) scale(var(--s,1));transform-origin:50% 50%}
+.deco{position:absolute;pointer-events:none;z-index:0}
+.deco.tl{left:-120px;top:-160px;width:420px;height:300px;background:linear-gradient(135deg,var(--red) 0 40%,transparent 40% 48%,color-mix(in srgb,var(--red) 35%,transparent) 48% 56%,transparent 56%);transform:skewX(-20deg);opacity:.9}
+.deco.br{right:-140px;bottom:-170px;width:460px;height:320px;background:linear-gradient(315deg,var(--red) 0 34%,transparent 34% 42%,var(--navy) 42% 58%,transparent 58%);transform:skewX(-20deg);opacity:.9}
+.deco.line{right:60px;top:0;width:2px;height:260px;background:linear-gradient(var(--red),transparent);transform:rotate(35deg);transform-origin:top;opacity:.5}
+.topbar{position:absolute;left:120px;right:70px;top:26px;height:54px;display:flex;align-items:center;justify-content:space-between;z-index:3}
+.tb-right{display:flex;align-items:center;gap:22px;font-size:17px;color:var(--mute)}
+.tb-right .sep{width:1px;height:30px;background:var(--line)}
+.ts-logo{display:inline-flex;align-items:center;gap:10px}
+.ts-logo svg{display:block}
+.ts-logo .tx{font-weight:800;line-height:.9;letter-spacing:.02em;color:var(--fg)}
+.db-logo{display:inline-flex;align-items:center;gap:8px;font-weight:700;letter-spacing:-.01em;color:var(--fg)}
+.slide{position:absolute;inset:0;padding:110px 110px 80px;display:flex;flex-direction:column;gap:22px;z-index:2;
+  opacity:0;visibility:hidden;transform:translateY(20px) scale(.985);
+  transition:opacity .55s ease,transform .7s cubic-bezier(.2,.8,.2,1),visibility 0s linear .6s}
+.slide.active{opacity:1;visibility:visible;transform:none;transition:opacity .55s ease,transform .7s cubic-bezier(.2,.8,.2,1),visibility 0s}
+.slide[data-tone=bronze]{--acc:var(--bronze)}
+.slide[data-tone=silver]{--acc:var(--silver)}
+.slide[data-tone=gold]{--acc:var(--gold)}
+[data-f]{opacity:0;transform:translateY(16px);transition:opacity .5s,transform .6s cubic-bezier(.2,.8,.2,1)}
+[data-f].on{opacity:1;transform:none}
+.eyebrow{font-family:var(--m);font-size:16px;letter-spacing:.22em;text-transform:uppercase;color:var(--acc);display:flex;align-items:center;gap:14px}
+.eyebrow::before{content:"";width:34px;height:3px;background:currentColor;border-radius:2px}
+h1,h2,h3{margin:0;letter-spacing:-.01em}
+h2{font-size:58px;line-height:1.02;font-weight:800}
+h2 em,h1 em{font-style:normal;color:var(--acc)}
+h3{font-size:28px;font-weight:700;line-height:1.1}
+.small{font-size:17px;line-height:1.45;color:var(--mute)}
+.mono{font-family:var(--m)}
+.c-red{color:var(--red)}.c-teal{color:var(--teal)}
+.row{display:flex;gap:26px;align-items:stretch}
+.col{display:flex;flex-direction:column;gap:18px}
+.grow{flex:1;min-width:0}
+.spacer{flex:1}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px 28px;display:flex;flex-direction:column;gap:10px;min-width:0;position:relative;overflow:hidden}
+.card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--acc);opacity:.85}
+.card p,.card li{font-size:20px;line-height:1.45;color:var(--mute)}
+.card ul{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px}
+.card b{color:var(--fg)}
+.kicker{font-size:23px;line-height:1.42;padding:18px 26px;border-left:5px solid var(--acc);background:color-mix(in srgb,var(--acc) 10%,transparent);border-radius:0 12px 12px 0}
+.kicker b{color:var(--acc)}
+.tag{display:inline-flex;align-items:center;gap:8px;font-family:var(--m);font-size:15px;padding:7px 13px;border-radius:999px;border:1px solid var(--line);color:var(--fg);background:var(--panel2)}
+code{font-family:var(--m);font-size:.9em;background:color-mix(in srgb,var(--fg) 9%,transparent);padding:2px 7px;border-radius:6px;color:var(--fg)}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px 26px;display:flex;flex-direction:column;gap:4px;min-width:0;position:relative;overflow:hidden}
+.kpi .big{font-size:64px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;color:var(--fg)}
+.kpi .big.red{color:var(--red)}
+.kpi span{font-size:19px;color:var(--mute)}
+.kpi .big span{font-size:inherit;color:inherit;font-weight:inherit}
+.kpi .nm{font-size:24px;font-weight:700;color:var(--fg)}
+.kpi::after{content:"";position:absolute;right:-30px;top:-30px;width:110px;height:110px;border-radius:50%;background:color-mix(in srgb,var(--acc) 14%,transparent)}
+table.t{border-collapse:separate;border-spacing:0;width:100%;font-size:19px}
+table.t th{text-align:left;font-family:var(--m);font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:#fff;background:color-mix(in srgb,var(--acc) 75%,#000);padding:12px 16px}
+table.t th:first-child{border-radius:12px 0 0 0}table.t th:last-child{border-radius:0 12px 0 0}
+table.t td{padding:13px 16px;border-bottom:1px solid var(--line);background:var(--panel);line-height:1.35}
+table.t tr:last-child td:first-child{border-radius:0 0 0 12px}table.t tr:last-child td:last-child{border-radius:0 0 12px 0}
+table.t td:first-child{font-weight:700}
+.cover{flex:1;display:grid;grid-template-columns:minmax(0,1.1fr) 560px;align-items:center;gap:50px}
+.cover h1{font-size:92px;line-height:.95;font-weight:800}
+.cover h1 .big{display:block;font-size:120px;color:var(--red);margin-top:6px}
+.cover .logos{display:flex;align-items:center;gap:28px}
+.cover .logos .sep{width:2px;height:60px;background:var(--line)}
+.team{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.team .tag{font-family:var(--f);font-size:20px;font-weight:600;padding:9px 18px}
+.team .tag i{width:10px;height:10px;border-radius:50%;background:var(--red);display:inline-block}
+.radar{position:relative;width:560px;height:560px}
+.radar .ring{position:absolute;left:50%;top:50%;width:560px;height:560px;border:2px solid var(--red);border-radius:50%;transform:translate(-50%,-50%) scale(.2);opacity:0;animation:ping 4s ease-out infinite}
+.radar .ring:nth-child(2){animation-delay:1s}.radar .ring:nth-child(3){animation-delay:2s}.radar .ring:nth-child(4){animation-delay:3s}
+@keyframes ping{0%{transform:translate(-50%,-50%) scale(.2);opacity:.9}100%{transform:translate(-50%,-50%) scale(1);opacity:0}}
+.radar .core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--red) 22%,var(--panel)) 0%,var(--panel) 70%);border:1px solid var(--line);display:grid;place-items:center;box-shadow:0 0 80px -10px color-mix(in srgb,var(--red) 50%,transparent)}
+.wave path{animation:wv 2.4s ease-in-out infinite}
+.wave path:nth-child(2){animation-delay:.25s}.wave path:nth-child(3){animation-delay:.5s}
+@keyframes wv{0%,100%{opacity:1}50%{opacity:.35}}
+.hint{font-family:var(--m);font-size:14px;color:var(--mute);letter-spacing:.06em}
+.donutwrap{position:relative;display:grid;place-items:center}
+.donut{transform:rotate(-90deg);overflow:visible}
+.donut circle{fill:none;stroke-width:44}
+.donut .bg{stroke:var(--panel2)}
+.donut .seg{stroke-dasharray:0 1000;transition:stroke-dasharray 1.3s cubic-bezier(.2,.8,.2,1)}
+.donutwrap .center{position:absolute;text-align:center}
+.donutwrap .center b{display:block;font-size:64px;font-weight:800;line-height:1}
+.donutwrap .center span{font-size:18px;color:var(--mute)}
+.legend{display:flex;flex-direction:column;gap:12px}
+.legend .it{display:flex;align-items:center;gap:14px;font-size:20px;padding:10px 14px;border-radius:12px;background:var(--panel2);border:1px solid var(--line)}
+.legend .it i{width:18px;height:18px;border-radius:5px;flex:none}
+.legend .it b{margin-left:auto;font-size:24px}
+.flow{display:flex;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:26px 30px}
+.fnode{flex:1;text-align:center;padding:18px 12px;border-radius:14px;border:1px solid var(--line);background:var(--panel2);font-size:22px;font-weight:700;transition:all .4s;line-height:1.2}
+.fnode small{display:block;font-family:var(--m);font-size:14px;color:var(--mute);font-weight:500;margin-top:6px}
+.fnode.lit{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 18%,var(--panel2));transform:translateY(-6px);box-shadow:0 14px 40px -14px var(--acc)}
+.fwire{flex:none;width:70px;height:3px;position:relative;background:repeating-linear-gradient(90deg,var(--mute) 0 8px,transparent 8px 14px);background-size:14px 3px;animation:dash .8s linear infinite}
+.fwire::after{content:"";position:absolute;right:-3px;top:-6px;border:7px solid transparent;border-left:10px solid var(--mute);border-right:0}
+@keyframes dash{to{background-position:14px 0}}
+.tech{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
+.ico{width:58px;height:58px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--acc) 18%,var(--panel2));border:1px solid color-mix(in srgb,var(--acc) 50%,var(--line))}
+.mem{display:grid;grid-template-columns:150px 1fr 90px;gap:12px 16px;align-items:center;font-size:18px}
+.mem i{display:block;height:22px;border-radius:6px;width:0;transition:width 1.3s cubic-bezier(.2,.8,.2,1)}
+.silver-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;flex:1}
+.morph{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:6px}
+.morph .tk{font-family:var(--m);font-size:18px;padding:8px 12px;border-radius:9px;background:var(--panel2);border:1px solid var(--line)}
+.morph .tk.bad{color:var(--red);border-color:var(--red)}
+.morph .tk.mid{color:var(--warn);border-color:var(--warn)}
+.morph .tk.good{color:var(--ok);border-color:var(--ok)}
+.morph .ar{color:var(--mute);font-size:22px}
+.chips{display:flex;gap:10px;flex-wrap:wrap}
+.chip{font-family:var(--m);font-size:17px;padding:8px 14px;border-radius:999px;border:1px solid color-mix(in srgb,var(--silver) 60%,var(--line));background:color-mix(in srgb,var(--silver) 10%,var(--panel2));animation:pop .5s both}
+@keyframes pop{from{opacity:0;transform:scale(.6)}}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px 26px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.chart .ttl{font-weight:700;font-size:20px}
+.plot{position:relative;flex:1;display:flex;align-items:flex-end;gap:18px;padding:0 6px;border-bottom:2px solid var(--line);min-height:0}
+.plot .gl{position:absolute;left:0;right:0;border-top:1px dashed color-mix(in srgb,var(--line) 70%,transparent);pointer-events:none}
+.plot .gl span{position:absolute;left:34px;top:-10px;transform:translateX(-100%);font-family:var(--m);font-size:12px;color:var(--mute)}
+.bcol{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative}
+.bar{width:100%;max-width:120px;height:0;border-radius:8px 8px 0 0;background:var(--grey);transition:height 1.2s cubic-bezier(.2,.8,.2,1);position:relative}
+.bar.hot{background:linear-gradient(var(--red),var(--red-d));box-shadow:0 0 40px -8px var(--red)}
+.bar .val{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin-bottom:6px;font-weight:800;font-size:20px;white-space:nowrap;opacity:0;transition:opacity .4s .9s}
+.bar .val small{display:block;font-family:var(--m);font-weight:500;font-size:12px;color:var(--mute);text-align:center}
+.slide.active .bar.grown .val{opacity:1}
+.xlab{display:flex;gap:18px;padding:0 6px}
+.xlab span{flex:1;text-align:center;font-family:var(--m);font-size:15px;color:var(--mute)}
+.axis-t{font-family:var(--m);font-size:13px;color:var(--mute);text-align:center}
+.avg{position:absolute;left:0;right:0;border-top:2px dashed var(--fg);opacity:0;transition:opacity .6s 1.2s;pointer-events:none;z-index:2}
+.slide.active .avg.on{opacity:.8}
+.avg span{position:absolute;left:44px;top:-26px;font-family:var(--m);font-size:13px;background:var(--panel);padding:2px 8px;border-radius:6px}
+.hbars{display:flex;flex-direction:column;gap:22px;justify-content:center;flex:1}
+.hb{display:grid;grid-template-columns:140px 1fr;gap:16px;align-items:center}
+.hb .lb{font-family:var(--m);font-size:17px;color:var(--mute);text-align:right}
+.hb .tr{position:relative;height:56px;background:var(--panel2);border-radius:10px;overflow:visible}
+.hb .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--grey);border-radius:10px;transition:width 1.3s cubic-bezier(.2,.8,.2,1)}
+.hb .fill.hot{background:linear-gradient(90deg,var(--red-d),var(--red))}
+.hb .fill.n1{background:var(--navy2)}.hb .fill.n2{background:#5b7aa3}.hb .fill.n3{background:#9aa7b8}
+.hb .fill em{position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:12px;font-style:normal;font-weight:800;font-size:22px;color:var(--fg);white-space:nowrap;opacity:0;transition:opacity .4s 1s}
+.slide.active .hb .fill.grown em{opacity:1}
+.stack{width:240px;height:100%;border-radius:10px;overflow:hidden;display:flex;flex-direction:column-reverse;background:var(--panel2);margin:0 auto}
+.stack div{height:0;display:grid;place-items:center;font-weight:800;font-size:40px;color:#fff;transition:height 1.3s cubic-bezier(.2,.8,.2,1)}
+.qcard{display:flex;gap:18px;align-items:flex-start;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.qn{flex:none;width:50px;height:50px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:#111;font-weight:800;font-size:24px}
+.qcard p{font-size:20px;line-height:1.45;color:var(--mute)}
+.qcard h3{font-size:24px;margin-bottom:6px}
+/* cartões de proposta (viram com o passador) */
+.flips{display:flex;flex-direction:column;gap:14px;flex:1}
+.flip{position:relative;perspective:1200px;flex:1;min-height:150px}
+.flip .fi{position:absolute;inset:0;transition:transform .7s cubic-bezier(.2,.8,.2,1);transform-style:preserve-3d}
+.flip.open .fi{transform:rotateX(180deg)}
+.flip .fa,.flip .fb{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:16px;padding:16px 24px;display:flex;flex-direction:column;justify-content:center;gap:8px;border:1px solid var(--line);overflow:hidden}
+.flip .fa{background:var(--panel);border-color:color-mix(in srgb,var(--red) 55%,var(--line))}
+.flip .fa h3{font-size:28px;display:flex;align-items:center;gap:12px}
+.flip .fb{background:color-mix(in srgb,var(--red) 12%,var(--panel));border-color:var(--red);transform:rotateX(180deg)}
+.flip .fb .ht{display:block;font-weight:800;font-size:21px;color:var(--fg)}
+.flip .fb .ftx{display:block;font-size:18px;line-height:1.4;color:var(--fg)}
+.flip .fb .ftx b{color:var(--red);display:inline}
+.point{display:flex;gap:16px;align-items:flex-start;padding:14px 0;border-bottom:1px dashed var(--line)}
+.point:last-child{border-bottom:0}
+.point .n{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-weight:800;background:color-mix(in srgb,var(--red) 20%,var(--panel2));color:var(--red);border:1px solid var(--red)}
+.point p{font-size:20px;line-height:1.45;color:var(--mute)}
+.point b{color:var(--fg)}
+.finale{flex:1;display:flex;flex-direction:column;justify-content:center;gap:28px}
+.finale h1{font-size:120px;line-height:.9;font-weight:800}
+.progress{position:absolute;left:0;right:0;top:0;height:5px;background:color-mix(in srgb,var(--fg) 8%,transparent);z-index:5}
+.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--red),#ff8a65);transition:width .5s}
+.ctrl{position:absolute;right:14px;bottom:12px;z-index:6;display:flex;gap:6px;align-items:center;background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);border-radius:12px;padding:5px;backdrop-filter:blur(8px);opacity:.4;transition:opacity .3s}
+.ctrl:hover{opacity:1}
+.ctrl button{background:none;border:0;border-radius:8px;padding:7px 11px;font-size:14px;font-family:var(--m)}
+.ctrl button:hover{background:var(--panel2)}
+.ctrl .count{font-family:var(--m);font-size:14px;color:var(--mute);padding:0 6px}
+.act{position:absolute;left:16px;bottom:16px;z-index:6;font-family:var(--m);font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--mute);display:flex;gap:10px;align-items:center}
+.act i{width:10px;height:10px;border-radius:50%;background:var(--acc-ui,var(--red))}
+.stepdots{display:flex;gap:5px;margin-left:10px}
+.stepdots b{width:7px;height:7px;border-radius:50%;background:var(--line)}
+.stepdots b.on{background:var(--acc-ui,var(--red))}
+.ovw{position:absolute;inset:0;z-index:8;background:color-mix(in srgb,var(--ink) 96%,transparent);overflow:auto;padding:40px 16px}
+.ovw-in{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+.ovw h6{margin:0;font-family:var(--m);font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--mute)}
+.ovw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:8px}
+.ovw-grid button{text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;display:flex;gap:10px}
+.ovw-grid button span{font-family:var(--m);color:var(--mute)}
+.ovw-grid button.cur{border-color:var(--red)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}}
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+<div class="glow"></div>
+<div class="grid-bg"></div>
+<div class="progress"><i id="pfill"></i></div>
+
+<div class="stage" id="stage">
+  <div class="deco tl"></div><div class="deco br"></div><div class="deco line"></div>
+
+  <div class="topbar">
+    <span class="ts-logo">
+      <svg width="46" height="32" viewBox="0 0 60 42" aria-hidden="true"><g fill="none" stroke="#FF3621" stroke-width="5" stroke-linecap="round"><path d="M6 17 A34 34 0 0 1 54 17"/><path d="M14 25 A22 22 0 0 1 46 25"/><path d="M22 33 A11 11 0 0 1 38 33"/></g><circle cx="30" cy="39" r="3" fill="#FF3621"/></svg>
+      <span class="tx" style="font-size:17px">TERRA<br>SIGNAL</span>
+    </span>
+    <div class="tb-right">
+      <span>Felipe · Marcos · Leonardo</span>
+      <span class="sep"></span>
+      <span class="db-logo" style="font-size:22px">
+        <svg width="26" height="28" viewBox="0 0 40 42" aria-hidden="true"><path d="M20 3 L37 12 L20 21 L3 12 Z" fill="#FF3621"/><path d="M3 20 L20 29 L37 20" fill="none" stroke="#FF3621" stroke-width="4.5" stroke-linejoin="round"/><path d="M3 28 L20 37 L37 28" fill="none" stroke="#FF3621" stroke-width="4.5" stroke-linejoin="round"/></svg>
+        databricks
+      </span>
+    </div>
+  </div>
+
+  <!-- 1 · CAPA -->
+  <section class="slide" data-act="Abertura" data-title="Capa">
+    <div class="cover">
+      <div class="col" style="gap:30px">
+        <div class="eyebrow">Apresentação do Case</div>
+        <h1>Análise de Churn<span class="big">Terra Signal</span></h1>
+        <div class="logos">
+          <span class="ts-logo">
+            <svg width="84" height="58" viewBox="0 0 60 42" aria-hidden="true"><g class="wave" fill="none" stroke="#FF3621" stroke-width="5" stroke-linecap="round"><path d="M6 17 A34 34 0 0 1 54 17"/><path d="M14 25 A22 22 0 0 1 46 25"/><path d="M22 33 A11 11 0 0 1 38 33"/></g><circle cx="30" cy="39" r="3" fill="#FF3621"/></svg>
+            <span class="tx" style="font-size:32px">TERRA<br>SIGNAL</span>
+          </span>
+          <span class="sep"></span>
+          <span class="db-logo" style="font-size:40px">
+            <svg width="44" height="46" viewBox="0 0 40 42" aria-hidden="true"><path d="M20 3 L37 12 L20 21 L3 12 Z" fill="#FF3621"/><path d="M3 20 L20 29 L37 20" fill="none" stroke="#FF3621" stroke-width="4.5" stroke-linejoin="round"/><path d="M3 28 L20 37 L37 28" fill="none" stroke="#FF3621" stroke-width="4.5" stroke-linejoin="round"/></svg>
+            databricks
+          </span>
+        </div>
+        <div class="col" style="gap:12px">
+          <span class="small mono" style="letter-spacing:.16em;text-transform:uppercase">Integrantes</span>
+          <div class="team"><span class="tag"><i></i>Felipe</span><span class="tag"><i></i>Marcos</span><span class="tag"><i></i>Leonardo</span></div>
+        </div>
+        <p class="hint">Avance com → / espaço / passador de slides · F tela cheia</p>
+      </div>
+      <div class="radar" aria-hidden="true">
+        <div class="ring"></div><div class="ring"></div><div class="ring"></div><div class="ring"></div>
+        <div class="core">
+          <svg width="190" height="134" viewBox="0 0 60 42"><g class="wave" fill="none" stroke="#FF3621" stroke-width="4.5" stroke-linecap="round"><path d="M6 17 A34 34 0 0 1 54 17"/><path d="M14 25 A22 22 0 0 1 46 25"/><path d="M22 33 A11 11 0 0 1 38 33"/></g><circle cx="30" cy="39" r="3" fill="#FF3621"/></svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 · CONTEXTO -->
+  <section class="slide" data-act="Abertura" data-title="Contexto e foco do negócio">
+    <div class="eyebrow">Apresentação do Case</div>
+    <h2>Análise de Churn - <em>Terra Signal</em></h2>
+    <div class="row grow" style="gap:34px">
+      <div class="col grow" style="gap:18px">
+        <div class="card" data-f="1">
+          <h3>Contexto</h3>
+          <p>Carteira histórica de clientes da operadora de telecomunicações Terra Signal (<code>history.csv</code>), contemplando dados demográficos, serviços contratados (telefonia, internet e streaming), faturamento e histórico de cancelamento (Churn).</p>
+        </div>
+        <div class="card" data-f="2">
+          <h3>Foco do negócio</h3>
+          <p style="color:var(--fg);font-size:22px">Qual é o perfil de cliente com maior propensão ao cancelamento (Churn) e como estruturar uma solução de dados confiável para apoiar ações de retenção?</p>
+        </div>
+        <div class="row" data-f="3">
+          <div class="kpi grow"><div class="big cnt" data-to="5634">0</div><span>Registros de clientes na base histórica</span></div>
+          <div class="kpi grow"><div class="big cnt" data-to="23">0</div><span>Colunas</span></div>
+        </div>
+      </div>
+      <div class="card" style="width:560px;flex:none;align-items:center;justify-content:center;gap:20px">
+        <span style="color:var(--fg);font-weight:600;font-size:20px">Cancelou x não cancelou</span>
+        <div class="donutwrap">
+          <svg class="donut" width="300" height="300" viewBox="0 0 300 300">
+            <circle class="bg" cx="150" cy="150" r="110"/>
+            <circle class="seg" cx="150" cy="150" r="110" style="stroke:var(--teal)" data-p="73.3" data-o="26.7"/>
+            <circle class="seg" cx="150" cy="150" r="110" style="stroke:var(--red)" data-p="26.7" data-o="0"/>
+          </svg>
+          <div class="center"><b class="cnt" data-to="5634">0</b><span>assinantes</span></div>
+        </div>
+        <div class="legend" style="width:100%">
+          <div class="it"><i style="background:var(--red)"></i>Cancelou · 1.504 clientes<b class="c-red">26,7%</b></div>
+          <div class="it"><i style="background:var(--teal)"></i>Não cancelou · 4.130 clientes<b class="c-teal">73,3%</b></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 · ENTENDIMENTO DA BASE -->
+  <section class="slide" data-act="A base" data-title="Entendimento da base">
+    <div class="eyebrow">Apresentação do Case</div>
+    <h2>Entendimento da <em>Base</em></h2>
+    <div class="card">
+      <h3>Regras de negócio</h3>
+      <ul>
+        <li data-f="1">Cada linha representa um cliente da carteira histórica (<b>5.634 registros</b> e <b>23 variáveis</b>)</li>
+        <li data-f="2">A variável de cancelamento (<b>churn</b>) indica se o cliente encerrou o contrato</li>
+        <li data-f="3">Variáveis de serviço indicam adesão ou ausência de recursos contratados</li>
+        <li data-f="4">Cobrança mensal, cobrança total e tempo de contrato permitem cruzar permanência e receita</li>
+      </ul>
+    </div>
+    <table class="t" data-f="5">
+      <thead><tr><th>Grupo</th><th>Colunas</th><th>Tipo</th><th>Resumo</th></tr></thead>
+      <tbody>
+        <tr><td>Perfil</td><td>4</td><td>texto, categórico</td><td>ID, gênero (<code>M</code>/<code>F</code>), faixa etária/idoso, dependentes (<code>sim</code>/<code>não</code>)</td></tr>
+        <tr><td>Contrato e Churn</td><td>5</td><td>inteiro, texto</td><td>Tempo de contrato, tipo de contrato, pagamento, cancelamento</td></tr>
+        <tr><td>Serviços</td><td>11</td><td>texto (<code>sim</code>/<code>não</code>)</td><td>Serviços principais e adicionais de assinatura/conectividade</td></tr>
+        <tr><td>Valores e Renda</td><td>3</td><td>decimal (<code>float</code>)</td><td>Cobrança mensal, cobrança total e faixas/classificação de renda</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 4 · TECNOLOGIAS -->
+  <section class="slide" data-act="A base" data-title="Tecnologias utilizadas">
+    <div class="eyebrow">Apresentação do Case</div>
+    <h2>Tecnologias <em>utilizadas</em></h2>
+    <div class="tech">
+      <div class="card" data-f="1">
+        <div class="ico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FF3621" stroke-width="2"><path d="M8 3h5a3 3 0 0 1 3 3v4H9a3 3 0 0 0-3 3v2H5a2 2 0 0 1-2-2V8a5 5 0 0 1 5-5z"/><path d="M16 21h-5a3 3 0 0 1-3-3v-4h7a3 3 0 0 0 3-3V9h1a2 2 0 0 1 2 2v5a5 5 0 0 1-5 5z"/></svg></div>
+        <h3>Python</h3><p>Pandas e Numpy para leitura, limpeza e manipulação dos dados</p>
+      </div>
+      <div class="card" data-f="2">
+        <div class="ico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FF3621" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div>
+        <h3>Visualização</h3><p>Matplotlib e Seaborn: pizza, colunas, barras e mapa de calor</p>
+      </div>
+      <div class="card" data-f="3">
+        <div class="ico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke-width="2.4"><ellipse cx="12" cy="5" rx="8" ry="2.5" stroke="#cd7f45"/><path d="M4 5v4c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5V5" stroke="#cd7f45"/><path d="M4 11v4c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-4" stroke="#c3ccd4"/><path d="M4 17v2c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-2" stroke="#f2c14e"/></svg></div>
+        <h3>Arquitetura Medalhão e Parquet</h3><p>Camadas Bronze, Silver e Gold com exportação em Parquet</p>
+      </div>
+      <div class="card" data-f="4">
+        <div class="ico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FF3621" stroke-width="2"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 8.5v7M18 11.5c0 3-4 3-9.5 5"/></svg></div>
+        <h3>Jupyter e GitHub</h3><p>Análise em notebook, versionada e disponível no repositório</p>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <h3 data-f="5">Fluxo da Análise</h3>
+    <div class="flow" id="flow" data-f="5">
+      <div class="fnode">Base Bruta<small>history.csv</small></div>
+      <div class="fwire"></div>
+      <div class="fnode">Camada Silver<small>Parquet</small></div>
+      <div class="fwire"></div>
+      <div class="fnode">Gráficos<small>Gold</small></div>
+      <div class="fwire"></div>
+      <div class="fnode">Conclusão e Propostas<small>&nbsp;</small></div>
+    </div>
+  </section>
+
+  <!-- 5 · BRONZE -->
+  <section class="slide" data-act="Medalhão" data-title="Camada Bronze" data-tone="bronze">
+    <div class="eyebrow">Apresentação do Case · Camada 01</div>
+    <h2>Camada <em>Bronze</em> - Diagnóstico da Base Bruta</h2>
+    <table class="t">
+      <thead><tr><th>Aspecto</th><th>Problema encontrado</th><th>Volume</th><th>Ação na Silver</th></tr></thead>
+      <tbody>
+        <tr data-f="1"><td>Base e memória</td><td>Dados brutos em <code>object</code> (4,0 MB)</td><td>5.634 × 23</td><td>Converter para <code>category</code> (2,9 MB)</td></tr>
+        <tr data-f="2"><td>Colunas</td><td>Nomes em inglês fora do padrão</td><td>23 colunas</td><td>Traduzir</td></tr>
+        <tr data-f="3"><td>Tempo de contrato</td><td>Texto <code>"unknown"</code> em coluna numérica</td><td>11 registros</td><td>Converter e estimar valor</td></tr>
+        <tr data-f="4"><td>Cobrança total</td><td>Valores ausentes (<code>TotalCharges</code>)</td><td>278 nulos</td><td>Tratar valores ausentes</td></tr>
+        <tr data-f="5"><td>Serviços e texto</td><td>Variação de caixa e respostas extras</td><td>17 variáveis</td><td>Padronizar (<code>yes</code>/<code>no</code> e minúsculas)</td></tr>
+      </tbody>
+    </table>
+    <div class="card" style="padding:16px 24px" data-f="1">
+      <div class="mem">
+        <span class="mono small">object</span><i data-w="100%" style="background:var(--bronze)"></i><b>4,0 MB</b>
+        <span class="mono small">category</span><i data-w="72.5%" style="background:var(--silver)"></i><b>2,9 MB</b>
+      </div>
+    </div>
+    <p class="kicker" data-f="6">A Camada Bronze <b>preservou os 5.634 registros originais sem exclusões</b>, permitindo mapear falhas de tipagem, valores ausentes e inconsistências textuais antes da Camada Silver.</p>
+  </section>
+
+  <!-- 6 · SILVER -->
+  <section class="slide" data-act="Medalhão" data-title="Camada Silver" data-tone="silver">
+    <div class="eyebrow">Apresentação do Case · Camada 02</div>
+    <h2>Camada <em>Silver</em> - Limpeza e preparação</h2>
+    <div class="silver-grid">
+      <div class="card" data-f="1">
+        <div class="ico" style="background:color-mix(in srgb,var(--silver) 15%,var(--panel2));border-color:var(--silver)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#c3ccd4" stroke-width="2"><path d="M4 7h16M4 12h10M4 17h7"/><path d="M17 14l3 3-3 3"/></svg></div>
+        <h3>Padronização e Tipagem</h3>
+        <p>Tradução das <b>23 colunas</b> para português, conversão de textos para minúsculas e ajuste de gênero (<code>M</code>/<code>F</code>) e serviços (<code>yes</code>/<code>no</code>).</p>
+      </div>
+      <div class="card" data-f="2">
+        <div class="ico" style="background:color-mix(in srgb,var(--silver) 15%,var(--panel2));border-color:var(--silver)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#c3ccd4" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+        <h3>Tratamento de Ausentes</h3>
+        <p>Conversão de <code>"unknown"</code> em <code>tempo_de_contrato</code> para nulo e estimativa matemática via <code>cobranca_total / cobranca_mensal</code>.</p>
+        <div class="spacer"></div>
+        <div class="morph">
+          <span class="tk bad">"unknown"</span>
+          <span class="ar" data-f="3">→</span><span class="tk mid" data-f="3">nulo</span>
+          <span class="ar" data-f="4">→</span><span class="tk good" data-f="4">cobranca_total / cobranca_mensal</span>
+        </div>
+      </div>
+      <div class="card" data-f="5">
+        <div class="ico" style="background:color-mix(in srgb,var(--silver) 15%,var(--panel2));border-color:var(--silver)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#c3ccd4" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></div>
+        <h3>Novas Variáveis</h3>
+        <p><b class="mono">renda_classificada</b>: faixas</p>
+        <div class="chips"><span class="chip">Até 1k</span><span class="chip" style="animation-delay:.15s">Até 5k</span><span class="chip" style="animation-delay:.3s">Até 7k</span><span class="chip" style="animation-delay:.45s">Até 10k</span></div>
+        <p style="margin-top:10px"><b class="mono">servico_total</b>: soma de serviços ativos contratados por cliente.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7 · GOLD PLANO -->
+  <section class="slide" data-act="Camada Gold" data-title="Cancelamento por plano" data-tone="gold">
+    <div class="eyebrow">Apresentação do Case · Camada 03</div>
+    <h2>Camada <em>Gold</em> - Cancelamento por plano</h2>
+    <div class="row grow" style="gap:30px">
+      <div class="col grow" style="gap:18px">
+        <div class="chart grow">
+          <span class="ttl">Tipo de plano dos clientes cancelados</span>
+          <div class="hbars" style="padding-right:150px">
+            <div class="hb"><span class="lb">Mensal</span><div class="tr"><div class="fill n1" data-w="100"><em>1.322 (87,9%)</em></div></div></div>
+            <div class="hb"><span class="lb">Anual</span><div class="tr"><div class="fill n2" data-w="10.4"><em>138 (9,2%)</em></div></div></div>
+            <div class="hb"><span class="lb">Bienal (2 anos)</span><div class="tr"><div class="fill n3" data-w="3.3"><em>44 (2,9%)</em></div></div></div>
+          </div>
+          <div class="axis-t">Quantidade de cancelamentos</div>
+        </div>
+        <div class="card" data-f="4" style="padding:16px 24px">
+          <ul>
+            <li>É evidenciado que <b>contratos mais longos garantem maior retenção</b> dos cancelamentos</li>
+            <li>Enquanto o oposto acontece com <b>contratos curtos (mensais)</b></li>
+          </ul>
+        </div>
+      </div>
+      <div class="col" style="width:340px;flex:none;gap:16px">
+        <div class="kpi" data-f="1" style="align-items:center;text-align:center"><div class="big red"><span class="cnt" data-to="87.9" data-dec="1">0</span>%</div><span class="nm">Mensal</span><span>taxa (42,6%)</span></div>
+        <div class="kpi" data-f="2" style="align-items:center;text-align:center"><div class="big"><span class="cnt" data-to="9.2" data-dec="1">0</span>%</div><span class="nm">Anual</span><span>taxa (11,6%)</span></div>
+        <div class="kpi" data-f="3" style="align-items:center;text-align:center"><div class="big"><span class="cnt" data-to="2.9" data-dec="1">0</span>%</div><span class="nm">Bienal</span><span>taxa (3,3%)</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 · GOLD TEMPO -->
+  <section class="slide" data-act="Camada Gold" data-title="Cancelamento por tempo de contrato" data-tone="gold">
+    <div class="eyebrow">Apresentação do Case · Camada 03</div>
+    <h2>Camada <em>Gold</em> - Cancelamento por tempo de contrato</h2>
+    <div class="row grow" style="gap:30px">
+      <div class="chart grow">
+        <span class="ttl">Cancelamento por tempo de contrato <span class="small">(% que cancelou)</span></span>
+        <div class="plot" style="padding-left:40px">
+          <div class="gl" style="bottom:33.3%"><span>20</span></div><div class="gl" style="bottom:66.6%"><span>40</span></div><div class="gl" style="bottom:100%"><span>60</span></div>
+          <div class="bcol"><div class="bar hot" data-h="86.7"><span class="val">52%</span></div></div>
+          <div class="bcol"><div class="bar" data-h="58.3"><span class="val">35%</span></div></div>
+          <div class="bcol"><div class="bar" data-h="48.3"><span class="val">29%</span></div></div>
+          <div class="bcol"><div class="bar" data-h="36.7"><span class="val">22%</span></div></div>
+          <div class="bcol"><div class="bar" data-h="16.7"><span class="val">10%</span></div></div>
+        </div>
+        <div class="xlab" style="padding-left:46px"><span>0-6 meses</span><span>7-12 meses</span><span>13-24 meses</span><span>25-48 meses</span><span>49+ meses</span></div>
+        <div class="axis-t">Tempo de contrato</div>
+      </div>
+      <div class="col" style="width:400px;flex:none">
+        <div class="kpi" data-f="1"><div class="big red"><span class="cnt" data-to="52" data-dec="1">0</span>%</div><span>0-6 meses</span></div>
+        <div class="kpi" data-f="2"><div class="big"><span class="cnt" data-to="10" data-dec="1">0</span>%</div><span>49+ meses</span></div>
+        <p class="kicker" data-f="3" style="font-size:20px">É evidenciada a <b>forte relação do tempo de contrato com o cancelamento</b>: a maioria dos cancelamentos ocorre nos primeiros 6 meses e o índice diminui conforme o tempo aumenta.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9 · DIRECIONAMENTO -->
+  <section class="slide" data-act="Camada Gold" data-title="Direcionamento da análise" data-tone="gold">
+    <div class="eyebrow">Apresentação do Case · Camada 03</div>
+    <h2>Camada <em>Gold</em> - Direcionamento da Análise</h2>
+    <div class="row grow" style="gap:30px">
+      <div class="card" style="width:520px;flex:none;justify-content:center">
+        <h3 style="font-size:34px">Contexto e Partida</h3>
+        <p style="font-size:22px">Com base nos aprendizados das análises anteriores, definimos <b>duas perguntas centrais</b> para investigar os fatores ligados ao cancelamento na Terra Signal e respondemos cada uma nos gráficos a seguir:</p>
+      </div>
+      <div class="col grow" style="justify-content:center">
+        <h3 style="font-size:32px">As duas perguntas e onde são respondidas</h3>
+        <div class="qcard" data-f="1">
+          <span class="qn">1</span>
+          <div><h3>Clientes com um maior número de serviços são propícios ao cancelamento?</h3>
+          <p>Resposta no próximo slide: avaliamos a taxa de cancelamento por quantidade de serviços em relação à média geral (<b style="color:var(--fg)">26,7%</b>).</p></div>
+        </div>
+        <div class="qcard" data-f="2">
+          <span class="qn">2</span>
+          <div><h3>Qual é a quantidade de contratos cancelados em cada faixa de renda dos clientes?</h3>
+          <p>Resposta na sequência: analisamos a distribuição dos clientes cancelados nas faixas de renda (Até 1k, Até 5k, Até 7k e Até 10k).</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10 · SERVIÇOS -->
+  <section class="slide" data-act="Camada Gold" data-title="Cancelamento por quantidade de serviços" data-tone="gold" style="gap:16px">
+    <div class="eyebrow">Apresentação do Case · Pergunta 1</div>
+    <h2 style="font-size:50px">Camada <em>Gold</em> - Cancelamento por Quantidade de Serviços</h2>
+    <div class="row grow" style="gap:26px">
+      <div class="chart grow">
+        <span class="ttl">Taxa de cancelamento por quantidade de serviços <span class="small">(% de clientes que cancelaram)</span></span>
+        <div class="plot" style="padding-left:40px;gap:14px">
+          <div class="gl" style="bottom:33.3%"><span>20</span></div><div class="gl" style="bottom:66.6%"><span>40</span></div><div class="gl" style="bottom:100%"><span>60</span></div>
+          <div class="avg on" style="bottom:44.5%"><span>Média geral: 26,7%</span></div>
+          <div class="bcol"><div class="bar" data-h="15.3"><span class="val">9,2%<small>120 de 1301</small></span></div></div>
+          <div class="bcol"><div class="bar hot" data-h="83.8"><span class="val">50,3%<small>287 de 571</small></span></div></div>
+          <div class="bcol"><div class="bar" data-h="71.5"><span class="val">42,9%<small>345 de 805</small></span></div></div>
+          <div class="bcol"><div class="bar" data-h="60.8"><span class="val">36,5%<small>301 de 824</small></span></div></div>
+          <div class="bcol"><div class="bar" data-h="46.5"><span class="val">27,9%<small>239 de 858</small></span></div></div>
+          <div class="bcol"><div class="bar" data-h="36"><span class="val">21,6%<small>141 de 652</small></span></div></div>
+          <div class="bcol"><div class="bar" data-h="22"><span class="val">13,2%<small>56 de 425</small></span></div></div>
+          <div class="bcol"><div class="bar" data-h="12.7"><span class="val">7,6%<small>15 de 198</small></span></div></div>
+        </div>
+        <div class="xlab" style="padding-left:46px;gap:14px"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div>
+        <div class="axis-t">Quantidade de serviços contratados</div>
+      </div>
+      <div class="col" style="width:430px;flex:none;gap:12px">
+        <div class="card" style="gap:6px;padding:18px 22px">
+          <ul>
+            <li data-f="1"><b>Pico em 2 serviços:</b> 50,3% de cancelamento (287 de 571 clientes), maior taxa da base</li>
+            <li data-f="2"><b>Faixa de 2 a 5 serviços:</b> taxas acima da média geral (26,7%), caindo de 50,3% para 27,9%</li>
+            <li data-f="3"><b>A partir de 6 serviços:</b> queda consistente na evasão, chegando a 21,6% (6), 13,2% (7) e 7,6% (8)</li>
+          </ul>
+        </div>
+        <p class="kicker" data-f="4" style="font-size:18px">Clientes com <b>2 serviços</b> apresentam o maior risco de cancelamento (<b>50,3%</b>), enquanto bases com <b>6 ou mais serviços</b> registram taxas bem abaixo da média (26,7%), indicando maior retenção conforme a ampliação do pacote.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 11 · RENDA -->
+  <section class="slide" data-act="Camada Gold" data-title="Cancelamento por faixa de renda" data-tone="gold">
+    <div class="eyebrow">Apresentação do Case · Pergunta 2</div>
+    <h2>Camada <em>Gold</em> - Cancelamento por Faixa de Renda</h2>
+    <div class="row grow" style="gap:30px">
+      <div class="chart grow">
+        <span class="ttl">Quantidade de clientes que cancelaram o contrato por renda classificada</span>
+        <div class="hbars" style="padding-right:80px">
+          <div class="hb"><span class="lb">Até 5k</span><div class="tr"><div class="fill hot" data-w="100"><em>595</em></div></div></div>
+          <div class="hb"><span class="lb">Até 10k</span><div class="tr"><div class="fill" data-w="79.3"><em>472</em></div></div></div>
+          <div class="hb"><span class="lb">Até 7k</span><div class="tr"><div class="fill" data-w="51.6"><em>307</em></div></div></div>
+          <div class="hb"><span class="lb">Até 1k</span><div class="tr"><div class="fill" data-w="21.8"><em>130</em></div></div></div>
+        </div>
+        <div class="axis-t">Quantidade de cancelados</div>
+      </div>
+      <div class="col" style="width:470px;flex:none;justify-content:center">
+        <div class="legend" data-f="1">
+          <div class="it"><i style="background:var(--red)"></i>Até 5k: 595 clientes<b class="c-red">39,6%</b></div>
+          <div class="it"><i style="background:var(--grey)"></i>Até 10k: 472 clientes<b>31,4%</b></div>
+          <div class="it"><i style="background:var(--grey)"></i>Até 7k: 307 clientes<b>20,4%</b></div>
+          <div class="it"><i style="background:var(--grey)"></i>Até 1k: 130 clientes<b>8,6%</b></div>
+        </div>
+        <p class="kicker" data-f="2" style="font-size:20px">A faixa <b>Até 5k</b> lidera em volume absoluto (<b>595 cancelamentos</b>), mas <b>não indica maior propensão a cancelar</b>: a taxa permanece semelhante entre as faixas de renda.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 12 · FAIXA ETÁRIA -->
+  <section class="slide" data-act="Camada Gold" data-title="Cancelamento por faixa etária" data-tone="gold">
+    <div class="eyebrow">Apresentação do Case · Camada 03</div>
+    <h2>Camada <em>Gold</em> - Cancelamento por Faixa etária</h2>
+    <div class="row grow" style="gap:34px">
+      <div class="chart" style="width:460px;flex:none">
+        <span class="ttl" style="text-align:center">Idosos x não idosos entre os cancelados</span>
+        <div class="grow" style="display:flex;padding:6px 0">
+          <div class="stack">
+            <div data-h="73.9" style="background:var(--navy2)">73,9%</div>
+            <div data-h="26.1" style="background:var(--red)">26,1%</div>
+          </div>
+        </div>
+        <div class="row" style="justify-content:center;gap:20px;font-size:15px">
+          <span><i style="display:inline-block;width:12px;height:12px;background:var(--navy2);border-radius:3px"></i> Não idosos</span>
+          <span><i style="display:inline-block;width:12px;height:12px;background:var(--red);border-radius:3px"></i> Idosos</span>
+        </div>
+        <p data-f="5" style="font-size:17px;line-height:1.4;padding:12px 14px;border-left:4px solid var(--red);background:color-mix(in srgb,var(--red) 10%,transparent);border-radius:0 10px 10px 0">Embora os não idosos representem aproximadamente <b>74%</b> dos cancelamentos, os idosos apresentam uma <b style="color:var(--red)">taxa de churn maior (42,3% contra 23,6%)</b>.</p>
+      </div>
+      <div class="col grow" style="justify-content:center;gap:26px">
+        <div class="row">
+          <div class="kpi grow" data-f="1" style="align-items:center;text-align:center"><div class="big" style="font-size:80px">~<span class="cnt" data-to="74">0</span>%</div><span class="nm">Não idosos</span><span><span class="cnt" data-to="1111">0</span> registros</span></div>
+          <div class="kpi grow" data-f="2" style="align-items:center;text-align:center"><div class="big red" style="font-size:80px">~<span class="cnt" data-to="26">0</span>%</div><span class="nm">Idosos</span><span><span class="cnt" data-to="393">0</span> registros</span></div>
+        </div>
+        <p class="kicker" data-f="3">A maior parte dos cancelamentos está concentrada no <b>público mais jovem (não idoso)</b>, representando mais de 50% destes clientes. Entretanto, em proporção à sua classificação, <b>não idosos representam 23,6%</b>, enquanto <b>os idosos representam 42,3%</b>.</p>
+        <div class="card" data-f="4" style="padding:18px 24px">
+          <span style="font-weight:700;font-size:19px">Taxa de cancelamento dentro de cada grupo</span>
+          <div class="mem">
+            <span class="mono small">Não idosos</span><i data-w="55.8%" style="background:var(--navy2)"></i><b>23,6%</b>
+            <span class="mono small">Idosos</span><i data-w="100%" style="background:var(--red)"></i><b class="c-red">42,3%</b>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 12b · GOLD PROSPECÇÃO DE LUCRO -->
+  <section class="slide" data-act="Camada Gold" data-title="Prospecção de lucro" data-tone="gold">
+    <div class="eyebrow">Apresentação do Case · Camada 03</div>
+    <h2>Camada <em>Gold</em> - Prospecção de lucro</h2>
+    <div class="row grow" style="gap:30px">
+      <div class="chart grow">
+        <span class="ttl">Prejuízo por receita futura projetada <span class="small">(cancelados, em US$ milhões)</span></span>
+        <div class="plot" style="padding-left:50px">
+          <div class="gl" style="bottom:14.29%"><span>0,5</span></div><div class="gl" style="bottom:28.57%"><span>1,0</span></div><div class="gl" style="bottom:42.86%"><span>1,5</span></div><div class="gl" style="bottom:57.14%"><span>2,0</span></div><div class="gl" style="bottom:71.43%"><span>2,5</span></div><div class="gl" style="bottom:85.71%"><span>3,0</span></div><div class="gl" style="bottom:100.0%"><span>3,5</span></div>
+          <div class="bcol"><div class="bar" data-h="96.9" style="background:#5b7aa3;max-width:150px"><span class="val">US$ 3.391.216</span></div></div>
+          <div class="bcol"><div class="bar hot" data-h="29.9" style="max-width:150px;border-radius:8px"><span class="val">US$ 1.045.358</span></div><div style="height:67.0%;flex:none"></div></div>
+          <div class="bcol"><div class="bar" data-h="67.0" style="background:var(--navy2);max-width:150px"><span class="val">US$ 2.345.858</span></div></div>
+        </div>
+        <div class="xlab" style="padding-left:56px"><span>Lucro esperado</span><span>Perda</span><span>Lucro final</span></div>
+        <div class="axis-t">Receita futura projetada</div>
+      </div>
+      <div class="col" style="width:420px;flex:none;gap:16px">
+        <div class="kpi" data-f="1" style="align-items:center;text-align:center"><div class="big" style="font-size:52px">US$ <span class="cnt" data-to="3.390" data-dec="3">0</span> mi</div><span class="nm">Lucro esperado</span></div>
+        <div class="kpi" data-f="2" style="align-items:center;text-align:center"><div class="big red" style="font-size:52px">US$ <span class="cnt" data-to="1.045" data-dec="3">0</span> mi</div><span class="nm">Perda prospectada</span><span>(30%)</span></div>
+        <div class="kpi" data-f="3" style="align-items:center;text-align:center"><div class="big" style="font-size:52px">US$ <span class="cnt" data-to="2.345" data-dec="3">0</span> mi</div><span class="nm">Lucro final em ativos</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 13 · PERFIL DE RISCO -->
+  <section class="slide" data-act="Conclusão" data-title="Perfil de risco e próximos passos">
+    <div class="eyebrow">Apresentação do Case</div>
+    <h2>Perfil de risco e <em>próximos passos</em></h2>
+    <div class="row grow" style="gap:30px">
+      <div class="card grow" style="gap:4px">
+        <h3 style="font-size:30px;margin-bottom:6px">O que a base mostra</h3>
+        <div class="point" data-f="1"><span class="n">1</span><p>A base mostra que clientes com apenas <b>2 serviços</b> têm um pico de cancelamento de <b>50,3%</b>, enquanto bases com <b>6 a 8 serviços</b> caem para <b>21,6% a 7,6%</b>.</p></div>
+        <div class="point" data-f="2"><span class="n">2</span><p><b>Renda não define propensão:</b> a faixa Até 5k tem o maior volume absoluto, com 595, mas a taxa de evasão é semelhante entre todas as faixas.</p></div>
+        <div class="point" data-f="3"><span class="n">3</span><p><b>Vínculo frágil no início:</b> 87,9% dos cancelamentos ocorrem no contrato mensal e nos primeiros meses de relacionamento.</p></div>
+      </div>
+      <div class="col grow" style="gap:10px">
+        <h3 style="font-size:30px">Proposta de melhora</h3>
+        <div class="flips">
+          <div class="flip" data-f="4" data-open="5"><div class="fi">
+            <div class="fa"><h3><span class="c-red">01</span> Venda de combos vantajosos</h3></div>
+            <div class="fb"><span class="ht">01 · Venda de combos vantajosos</span><span class="ftx">Incentivar clientes atuais a migrarem de <b>1 ou 2 serviços</b> para pacotes completos (<b>4+ soluções</b>) com segurança, suporte e armazenamento na nuvem inclusos.</span></div>
+          </div></div>
+          <div class="flip" data-f="6" data-open="7"><div class="fi">
+            <div class="fa"><h3><span class="c-red">02</span> Fidelização por valor</h3></div>
+            <div class="fb"><span class="ht">02 · Fidelização por valor</span><span class="ftx">Reter clientes estimulando o <b>uso dos serviços</b> e valorizando o <b>tempo de casa</b>, em vez de dar descontos por renda.</span></div>
+          </div></div>
+          <div class="flip" data-f="8" data-open="9"><div class="fi">
+            <div class="fa"><h3><span class="c-red">03</span> Foco no plano anual</h3></div>
+            <div class="fb"><span class="ht">03 · Foco no plano anual</span><span class="ftx">Oferecer <b>benefícios progressivos</b> logo no início para trocar contratos <b>mensais por anuais</b>.</span></div>
+          </div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 14 · ENCERRAMENTO -->
+  <section class="slide" data-act="Conclusão" data-title="Encerramento">
+    <div class="finale">
+      <div class="eyebrow">Apresentação do Case</div>
+      <h1>Análise de Churn<br><em>Terra Signal</em></h1>
+      <div class="team"><span class="tag"><i></i>Felipe</span><span class="tag"><i></i>Marcos</span><span class="tag"><i></i>Leonardo</span></div>
+      <div class="row" style="align-items:center;gap:28px;margin-top:10px">
+        <span class="ts-logo">
+          <svg width="70" height="48" viewBox="0 0 60 42" aria-hidden="true"><g class="wave" fill="none" stroke="#FF3621" stroke-width="5" stroke-linecap="round"><path d="M6 17 A34 34 0 0 1 54 17"/><path d="M14 25 A22 22 0 0 1 46 25"/><path d="M22 33 A11 11 0 0 1 38 33"/></g><circle cx="30" cy="39" r="3" fill="#FF3621"/></svg>
+          <span class="tx" style="font-size:26px">TERRA<br>SIGNAL</span>
+        </span>
+        <span style="width:2px;height:50px;background:var(--line)"></span>
+        <span class="db-logo" style="font-size:32px">
+          <svg width="36" height="38" viewBox="0 0 40 42" aria-hidden="true"><path d="M20 3 L37 12 L20 21 L3 12 Z" fill="#FF3621"/><path d="M3 20 L20 29 L37 20" fill="none" stroke="#FF3621" stroke-width="4.5" stroke-linejoin="round"/><path d="M3 28 L20 37 L37 28" fill="none" stroke="#FF3621" stroke-width="4.5" stroke-linejoin="round"/></svg>
+          databricks
+        </span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="act"><i></i><span id="actName"></span><span class="stepdots" id="dots"></span></div>
+<nav class="ctrl">
+  <button id="bPrev">←</button><span class="count" id="count">1 / 1</span><button id="bNext">→</button>
+  <button id="bOver">Índice</button><button id="bFull">Tela cheia</button>
+</nav>
+<div class="ovw" id="ovw" hidden><div class="ovw-in" id="ovwIn"></div></div>
+</div>
+
+<script>
+(function(){
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const deck=$('#deck'), stage=$('#stage'), slides=$$('.slide',stage), N=slides.length;
+let cur=0, step=0;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function fit(){const s=Math.min(deck.clientWidth/1600,deck.clientHeight/900);stage.style.setProperty('--s',s);}
+addEventListener('resize',fit);fit();
+
+/* tudo avança com UM toque (→, espaço, Enter, PageDown ou passador) */
+const maxStep=s=>Math.max(0,...$$('[data-f]',s).map(e=>+e.dataset.f),...$$('[data-open]',s).map(e=>+e.dataset.open));
+function applyStep(s,st){
+  $$('[data-f]',s).forEach(e=>e.classList.toggle('on',+e.dataset.f<=st));
+  $$('[data-open]',s).forEach(e=>e.classList.toggle('open',+e.dataset.open<=st));
+  const m=maxStep(s);$('#dots').innerHTML=m?Array.from({length:m},(_,k)=>'<b class="'+(k<st?'on':'')+'"></b>').join(''):'';
+}
+
+const C=2*Math.PI*110;
+const fmt=(v,dec)=>v.toLocaleString('pt-BR',{minimumFractionDigits:dec,maximumFractionDigits:dec});
+function countUp(el){const to=+el.dataset.to,dec=+(el.dataset.dec||0),t0=performance.now(),d=reduce?1:1400;
+  const f=now=>{const p=Math.min(1,(now-t0)/d),v=to*(1-Math.pow(1-p,3));el.textContent=fmt(v,dec);if(p<1)requestAnimationFrame(f);};requestAnimationFrame(f);}
+let flowIv=null;
+function onEnter(s){
+  $$('.cnt',s).forEach(countUp);
+  $$('.donut .seg',s).forEach((c,k)=>{c.style.strokeDasharray='0 '+C;c.style.strokeDashoffset=-(+c.dataset.o/100*C);
+    setTimeout(()=>{c.style.strokeDasharray=(+c.dataset.p/100*C)+' '+C;},200+k*250);});
+  $$('.bar',s).forEach((b,k)=>{b.style.height='0';b.classList.remove('grown');setTimeout(()=>{b.style.height=b.dataset.h+'%';b.classList.add('grown');},250+k*120);});
+  $$('.fill',s).forEach((b,k)=>{b.style.width='0';b.classList.remove('grown');setTimeout(()=>{b.style.width=b.dataset.w+'%';b.classList.add('grown');},250+k*180);});
+  $$('.mem i',s).forEach((b,k)=>{b.style.width='0';setTimeout(()=>{b.style.width=b.dataset.w;},400+k*300);});
+  $$('.stack div',s).forEach((b,k)=>{b.style.height='0';setTimeout(()=>{b.style.height=b.dataset.h+'%';},300+k*500);});
+  $$('.chip',s).forEach(c=>{c.style.animation='none';void c.offsetWidth;c.style.animation='';});
+  clearInterval(flowIv);
+  const fn=$$('#flow .fnode',s);
+  if(fn.length){let k=0;flowIv=setInterval(()=>{fn.forEach((n,i)=>n.classList.toggle('lit',i===k));k=(k+1)%(fn.length+1);},900);}
+}
+
+function show(i,st){
+  i=Math.max(0,Math.min(N-1,i));cur=i;const s=slides[i];
+  step=st==='end'?maxStep(s):(st||0);
+  slides.forEach((x,k)=>x.classList.toggle('active',k===i));
+  applyStep(s,step);
+  const acc=getComputedStyle(s).getPropertyValue('--acc').trim();
+  deck.style.setProperty('--acc',acc);$('.act').style.setProperty('--acc-ui',acc);
+  $('#actName').textContent=s.dataset.act||'';
+  $('#count').textContent=(i+1)+' / '+N;
+  $('#pfill').style.width=(N>1?i/(N-1)*100:0)+'%';
+  $$('#ovwIn button').forEach(b=>b.classList.toggle('cur',+b.dataset.i===i));
+  try{history.replaceState(null,'','#'+(i+1));}catch(e){}
+  onEnter(s);
+}
+function next(){const m=maxStep(slides[cur]);if(step<m){step++;applyStep(slides[cur],step);}else if(cur<N-1)show(cur+1,0);}
+function prev(){if(step>0){step--;applyStep(slides[cur],step);}else if(cur>0)show(cur-1,'end');}
+addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return;const k=e.key;
+  if(['ArrowRight','PageDown','ArrowDown',' ','Enter','n','N'].includes(k)){e.preventDefault();next();}
+  else if(['ArrowLeft','PageUp','ArrowUp','Backspace','p','P'].includes(k)){e.preventDefault();prev();}
+  else if(k==='Home')show(0);else if(k==='End')show(N-1,'end');
+  else if(k==='o'||k==='O')toggleOv();else if(k==='f'||k==='F')toggleFull();
+  else if(k==='Escape'){$('#ovw').hidden=true;}
+});
+deck.addEventListener('click',e=>{if(e.target.closest('.ctrl,.ovw'))return;next();});
+deck.addEventListener('contextmenu',e=>{e.preventDefault();prev();});
+$('#bNext').onclick=e=>{e.stopPropagation();next();};$('#bPrev').onclick=e=>{e.stopPropagation();prev();};
+let tx=null;
+deck.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;},{passive:true});
+deck.addEventListener('touchend',e=>{if(tx===null)return;const dx=e.changedTouches[0].clientX-tx;if(Math.abs(dx)>50)dx<0?next():prev();tx=null;},{passive:true});
+
+let lastAct=null,grid=null;
+slides.forEach((s,i)=>{
+  if(s.dataset.act!==lastAct){lastAct=s.dataset.act;const h=document.createElement('h6');h.textContent=lastAct;$('#ovwIn').appendChild(h);grid=document.createElement('div');grid.className='ovw-grid';$('#ovwIn').appendChild(grid);}
+  const b=document.createElement('button');b.dataset.i=i;b.innerHTML='<span>'+String(i+1).padStart(2,'0')+'</span>';b.appendChild(document.createTextNode(s.dataset.title||''));
+  b.onclick=e=>{e.stopPropagation();show(i,0);toggleOv();};grid.appendChild(b);
+});
+function toggleOv(){$('#ovw').hidden=!$('#ovw').hidden;}
+$('#bOver').onclick=e=>{e.stopPropagation();toggleOv();};
+function toggleFull(){try{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen();}catch(e){}}
+$('#bFull').onclick=e=>{e.stopPropagation();toggleFull();};
+
+addEventListener('hashchange',()=>{const k=parseInt(location.hash.slice(1),10);if(!isNaN(k)&&k-1!==cur)show(k-1,0);});
+const h=parseInt((location.hash||'').replace('#',''),10);
+show(isNaN(h)?0:h-1,0);
+})();
+</script>
+</body>
+</html>
